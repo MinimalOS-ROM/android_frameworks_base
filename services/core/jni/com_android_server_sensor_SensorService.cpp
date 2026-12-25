@@ -104,11 +104,13 @@ static jlong startSensorServiceNative(JNIEnv* env, jclass, jobject listener) {
 }
 
 static void registerProximityActiveListenerNative(JNIEnv* env, jclass, jlong ptr) {
+    if (ptr == 0) return;
     auto* service = reinterpret_cast<NativeSensorService*>(ptr);
     service->registerProximityActiveListener();
 }
 
 static void unregisterProximityActiveListenerNative(JNIEnv* env, jclass, jlong ptr) {
+    if (ptr == 0) return;
     auto* service = reinterpret_cast<NativeSensorService*>(ptr);
     service->unregisterProximityActiveListener();
 }

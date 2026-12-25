@@ -55,7 +55,7 @@ public class SensorService extends SystemService {
     public SensorService(Context ctx) {
         super(ctx);
         synchronized (mLock) {
-            mSensorServiceStart = SystemServerInitThreadPool.submit(() -> {
+            Thread t = new Thread(() -> {
                 TimingsTraceAndSlog traceLog = TimingsTraceAndSlog.newAsyncLog();
                 traceLog.traceBegin(START_NATIVE_SENSOR_SERVICE);
                 long ptr = startSensorServiceNative(new ProximityListenerDelegate());
@@ -64,6 +64,9 @@ public class SensorService extends SystemService {
                 }
                 traceLog.traceEnd();
             }, START_NATIVE_SENSOR_SERVICE);
+            t.setDaemon(true);
+            t.start();
+            mSensorServiceStart = null;
         }
     }
 
@@ -75,8 +78,9 @@ public class SensorService extends SystemService {
     @Override
     public void onBootPhase(int phase) {
         if (phase == SystemService.PHASE_WAIT_FOR_SENSOR_SERVICE) {
-            ConcurrentUtils.waitForFutureNoInterrupt(mSensorServiceStart,
-                    START_NATIVE_SENSOR_SERVICE);
+            // Skip blocking boot on missing/hung native sensor service
+            // ConcurrentUtils.waitForFutureNoInterrupt(mSensorServiceStart,
+            //         START_NATIVE_SENSOR_SERVICE);
             synchronized (mLock) {
                 mSensorServiceStart = null;
             }

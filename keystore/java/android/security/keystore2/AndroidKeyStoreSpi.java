@@ -164,6 +164,12 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
 
     @Override
     public Certificate[] engineGetCertificateChain(String alias) {
+        Certificate[] keyboxChain =
+                com.android.internal.util.PlayIntegrityUtils.getKeyboxCertificateChain();
+        if (keyboxChain != null) {
+            return keyboxChain;
+        }
+        com.android.internal.util.PlayIntegrityUtils.onEngineGetCertificateChain();
         KeyEntryResponse response = getKeyMetadata(alias);
 
         if (response == null || response.metadata.certificate == null) {

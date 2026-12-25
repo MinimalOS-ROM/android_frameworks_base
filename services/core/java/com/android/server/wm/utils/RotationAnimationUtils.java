@@ -24,6 +24,7 @@ import android.graphics.ColorSpace;
 import android.graphics.Matrix;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.util.Slog;
 import android.hardware.HardwareBuffer;
 import android.media.Image;
 import android.media.ImageReader;
@@ -57,42 +58,47 @@ public class RotationAnimationUtils {
             return 0;
         }
 
-        ImageReader ir = ImageReader.newInstance(hardwareBuffer.getWidth(),
-                hardwareBuffer.getHeight(), hardwareBuffer.getFormat(), 1);
-        ir.getSurface().attachAndQueueBufferWithColorSpace(hardwareBuffer, colorSpace);
-        Image image = ir.acquireLatestImage();
-        if (image == null || image.getPlanes().length == 0) {
+        try {
+            ImageReader ir = ImageReader.newInstance(hardwareBuffer.getWidth(),
+                    hardwareBuffer.getHeight(), hardwareBuffer.getFormat(), 1);
+            ir.getSurface().attachAndQueueBufferWithColorSpace(hardwareBuffer, colorSpace);
+            Image image = ir.acquireLatestImage();
+            if (image == null || image.getPlanes().length == 0) {
+                return 0;
+            }
+
+            Image.Plane plane = image.getPlanes()[0];
+            ByteBuffer buffer = plane.getBuffer();
+            int width = image.getWidth();
+            int height = image.getHeight();
+            int pixelStride = plane.getPixelStride();
+            int rowStride = plane.getRowStride();
+            float[] borderLumas = new float[2 * width + 2 * height];
+
+            // Grab the top and bottom borders
+            int l = 0;
+            for (int x = 0; x < width; x++) {
+                borderLumas[l++] = getPixelLuminance(buffer, x, 0, pixelStride, rowStride);
+                borderLumas[l++] = getPixelLuminance(buffer, x, height - 1, pixelStride, rowStride);
+            }
+
+            // Grab the left and right borders
+            for (int y = 0; y < height; y++) {
+                borderLumas[l++] = getPixelLuminance(buffer, 0, y, pixelStride, rowStride);
+                borderLumas[l++] = getPixelLuminance(buffer, width - 1, y, pixelStride, rowStride);
+            }
+
+            // Cleanup
+            ir.close();
+
+            // Oh, is this too simple and inefficient for you?
+            // How about implementing a O(n) solution? https://en.wikipedia.org/wiki/Median_of_medians
+            Arrays.sort(borderLumas);
+            return borderLumas[borderLumas.length / 2];
+        } catch (RuntimeException e) {
+            Slog.w("RotationAnimationUtils", "Cannot read screenshot buffer", e);
             return 0;
         }
-
-        Image.Plane plane = image.getPlanes()[0];
-        ByteBuffer buffer = plane.getBuffer();
-        int width = image.getWidth();
-        int height = image.getHeight();
-        int pixelStride = plane.getPixelStride();
-        int rowStride = plane.getRowStride();
-        float[] borderLumas = new float[2 * width + 2 * height];
-
-        // Grab the top and bottom borders
-        int l = 0;
-        for (int x = 0; x < width; x++) {
-            borderLumas[l++] = getPixelLuminance(buffer, x, 0, pixelStride, rowStride);
-            borderLumas[l++] = getPixelLuminance(buffer, x, height - 1, pixelStride, rowStride);
-        }
-
-        // Grab the left and right borders
-        for (int y = 0; y < height; y++) {
-            borderLumas[l++] = getPixelLuminance(buffer, 0, y, pixelStride, rowStride);
-            borderLumas[l++] = getPixelLuminance(buffer, width - 1, y, pixelStride, rowStride);
-        }
-
-        // Cleanup
-        ir.close();
-
-        // Oh, is this too simple and inefficient for you?
-        // How about implementing a O(n) solution? https://en.wikipedia.org/wiki/Median_of_medians
-        Arrays.sort(borderLumas);
-        return borderLumas[borderLumas.length / 2];
     }
 
     private static float getPixelLuminance(ByteBuffer buffer, int x, int y,

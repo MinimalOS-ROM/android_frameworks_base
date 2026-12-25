@@ -1242,6 +1242,7 @@ public class Instrumentation {
         Application app = getFactory(context.getPackageName())
                 .instantiateApplication(cl, className);
         app.attach(context);
+        com.android.internal.util.PlayIntegrityUtils.setProps(context);
         return app;
     }
     
